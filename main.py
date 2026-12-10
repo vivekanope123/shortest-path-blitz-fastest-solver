@@ -1,6 +1,8 @@
 """Shortest Path Blitz solver.
 
-Reads one case from /input/<id>.in, writes answers to /output/<id>.out.
+Reads one case from /input/<id>.in, writes answers to /output/<id>.out
+(under the kit's local process driver, the MAKEFUN_INPUT_DIR /
+MAKEFUN_OUTPUT_DIR directories instead).
 One Dijkstra per distinct source (heapq on packed (dist,node) ints, CSR
 adjacency, early stop once that source's targets settle); a Dial bucket
 queue when every weight is <= 2 (the many-ties test). Exact Python ints
@@ -11,21 +13,24 @@ import os
 from heapq import heappush, heappop
 
 def main():
-    # /input holds exactly one case file in the grading sandbox, but the
-    # local process driver runs unisolated on a shared machine, where
-    # other files can sit in /input: take the newest file that parses as
-    # a case (N M Q, then exactly 3*M + 2*Q more integers). Newest first,
-    # because the driver stages the current case just before the run.
+    # The grader stages one case per run: in its sandbox at /input and
+    # /output; under the kit's local process driver at the directories
+    # named by MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR.
+    in_dir = os.environ.get('MAKEFUN_INPUT_DIR') or '/input'
+    out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
+    # The staged dir holds exactly one case file, but a local run shares
+    # the machine's /input with other test files: take the newest file
+    # that parses as a case (N M Q, then exactly 3*M + 2*Q more ints).
     cid = None
     a = None
-    names = sorted(os.listdir('/input'),
-                   key=lambda nm: os.path.getmtime('/input/' + nm),
+    names = sorted(os.listdir(in_dir),
+                   key=lambda nm: os.path.getmtime(in_dir + '/' + nm),
                    reverse=True)
     for name in names:
         if not name.endswith('.in'):
             continue
         try:
-            with open('/input/' + name, 'rb') as f:
+            with open(in_dir + '/' + name, 'rb') as f:
                 data = f.read()
             cand = list(map(int, data.split()))
             if len(cand) < 3 or cand[0] < 1 or cand[1] < 0 or cand[2] < 1:
@@ -37,7 +42,7 @@ def main():
         cid, a = name, cand
         break
     if a is None:
-        raise SystemExit('no valid case file in /input')
+        raise SystemExit('no valid case file in ' + in_dir)
     n, m, q = a[0], a[1], a[2]
     # ---- CSR adjacency, two counting passes over the edge list ----
     cnt = [0] * n
@@ -152,7 +157,7 @@ def main():
                         seen[v] = mark
                         dist[v] = nd
                         heappush(heap, (nd << 15) | v)
-    with open('/output/' + cid[:-3] + '.out', 'wb') as f:
+    with open(out_dir + '/' + cid[:-3] + '.out', 'wb') as f:
         f.write('\n'.join(map(str, ans)).encode())
         f.write(b'\n')
 
