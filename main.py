@@ -11,11 +11,33 @@ import os
 from heapq import heappush, heappop
 
 def main():
-    names = os.listdir('/input')
-    cid = names[0]
-    with open('/input/' + cid, 'rb') as f:
-        data = f.read()
-    a = list(map(int, data.split()))
+    # /input holds exactly one case file in the grading sandbox, but the
+    # local process driver runs unisolated on a shared machine, where
+    # other files can sit in /input: take the newest file that parses as
+    # a case (N M Q, then exactly 3*M + 2*Q more integers). Newest first,
+    # because the driver stages the current case just before the run.
+    cid = None
+    a = None
+    names = sorted(os.listdir('/input'),
+                   key=lambda nm: os.path.getmtime('/input/' + nm),
+                   reverse=True)
+    for name in names:
+        if not name.endswith('.in'):
+            continue
+        try:
+            with open('/input/' + name, 'rb') as f:
+                data = f.read()
+            cand = list(map(int, data.split()))
+            if len(cand) < 3 or cand[0] < 1 or cand[1] < 0 or cand[2] < 1:
+                continue
+            if len(cand) != 3 + 3 * cand[1] + 2 * cand[2]:
+                continue
+        except ValueError:
+            continue
+        cid, a = name, cand
+        break
+    if a is None:
+        raise SystemExit('no valid case file in /input')
     n, m, q = a[0], a[1], a[2]
     # ---- CSR adjacency, two counting passes over the edge list ----
     cnt = [0] * n
