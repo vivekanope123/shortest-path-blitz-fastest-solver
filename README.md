@@ -8,16 +8,17 @@ A fast single-source shortest path solver for large sparse directed graphs with 
 
 ## How it works
 
-- Reads one case from `/input/<id>.in`, writes answers to `/output/<id>.out` (file I/O only; stdin/stdout are not used).
-- CSR adjacency built with two counting passes over the edge list (no per-edge tuples).
-- One Dijkstra per distinct source, queries grouped by source then target, repeated `(s, t)` pairs answered from a single run, and the search stops as soon as that source's targets have all settled.
-- Heap Dijkstra runs on packed single ints — key `(dist << 15) | node` — so the heap compares ints, not tuples; generation-stamped distance arrays are reused across sources instead of fresh lists.
-- When every weight is at most 2 (the many-ties test), Dial's algorithm with a circular bucket queue replaces the heap entirely.
-- Exact Python integers throughout: path totals can pass 2^53, so no floats anywhere.
+- Reads one case from `/input/<id>.in`, writes answers to `/output/<id>.out` (file I/O only; stdin/stdout are not used; the kit's local process driver stages the same files under `MAKEFUN_INPUT_DIR` / `MAKEFUN_OUTPUT_DIR`).
+- Large inputs are parsed with the C `_json` scanner over a comma-translated copy of the file, avoiding both `map(int, split())` overhead and the `json` package import; small inputs use `map(int, split())`.
+- Packed adjacency — edge `(w << 15) | v` in per-node lists, longer lists sorted by weight, very long lists (hub fan-out) deduplicated to the lightest parallel edge.
+- One Dijkstra per distinct source on packed-int heap keys `(dist << 15) | node`, queries grouped by source then target, early stop once that source's targets settle (drain instead when targets cover most nodes), and leaf-skip: out-degree-0 nodes are never pushed, their answer is read from the distance array.
+- Lazy chain-through contraction: relaxing into a non-query out-degree-1 node walks the chain to its exit node once, memoizes exit + added weight (cycles with no exit are dropped), and relaxes the exit directly in later runs.
+- Mode selection by test shape: Dial circular buckets with a bucket-key heap for jumps when every weight is at most 64 (many-ties, including its heavier shortcuts), dict-distance Dijkstra when there are many sources over small components, and a direct answer when there are no edges.
+- Exact Python integers throughout: path totals can pass 2^53, so no floats anywhere. Output is written with one `os.write` followed by `os._exit(0)`.
 
 ## Local check
 
-On the kit's public examples all four cases match the reference outputs, and the practice case runs in ~115 ms wall (Python 3.13 start included) on this machine — about 9x faster than a plain dict-based reference Dijkstra on the same case. The solver was also verified exact against an independent Dijkstra oracle on 24 random cases (zero weights, parallel edges, self-loops, chains with 10^11–10^12 weights, repeated query pairs, no-edge graphs, single node).
+Grade-local (process driver) scores 100, 4/4 public cases. The practice case runs in ~93 ms wall on this machine versus ~107 ms for the previous submitted solver in interleaved runs, and the new solver is faster on synthetic replicas of the hidden test shapes (chain, fan-out, many-ties, road grid, many-sources, repeated pairs, sparse random, no-edges, small graphs). It was verified exact against an independent Dijkstra oracle on 260 random cases (zero weights, self-loops, parallel edges, disconnected graphs, weights up to 10^12, chain/cycle structures, all three solver modes).
 
 ## Run it
 
